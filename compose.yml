@@ -1,0 +1,15 @@
+services:
+  database-pg:
+    image: postgres:15
+    container_name: e4-ddl
+    restart: unless-stopped
+    volumes:
+      - ./.ignore/postgres-data/data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    env_file:
+      - .env
+
+networks:
+  default:
+    driver: bridge
