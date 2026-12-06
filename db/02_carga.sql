@@ -8,8 +8,8 @@
 -- a partir dela, AGENDADA, CONFIRMADA ou CANCELADA.
 --
 -- Volumes aproximados:
---   consulta ~ 270 mil linhas (tabela principal dos experimentos da seção 8)
---   atendimento ~ 200 mil, item_receita ~ 160 mil, exame_solicitado ~ 60 mil
+--   consulta ~ 247 mil linhas (tabela principal dos experimentos da seção 8)
+--   atendimento ~ 190 mil, item_receita ~ 152 mil, exame_solicitado ~ 57 mil
 --
 -- Os dados respeitam as regras de negócio, inclusive as que não são
 -- declarativas: consultas só dentro da escala do médico (RN01), fora dos
@@ -118,7 +118,8 @@ INSERT INTO consultorio (id_consultorio, identificacao, andar, ativo) VALUES
 
 -- ---------------------------------------------------------------------
 -- Escalas: médicos 1-20 de manhã (08h-13h) e 21-40 à tarde (13h-18h),
--- de segunda a sexta, consultas de 30 min. O médico m da manhã e o
+-- consultas de 30 min. Os médicos 31–40 só atendem de terça a quinta.
+-- O médico m da manhã e o
 -- médico m+20 da tarde dividem o mesmo consultório (RN02).
 -- ---------------------------------------------------------------------
 INSERT INTO escala_expediente (id_medico, id_consultorio, dia_semana, hora_inicio, hora_fim,
@@ -132,7 +133,8 @@ SELECT 9 + m,
        DATE '2024-01-01',
        NULL
 FROM generate_series(1, 40) AS m
-CROSS JOIN generate_series(1, 5) AS dia;
+CROSS JOIN generate_series(1, 5) AS dia
+WHERE NOT (m > 30 AND dia IN (1, 5));
 
 -- ---------------------------------------------------------------------
 -- Bloqueios de agenda dos médicos
@@ -271,7 +273,7 @@ FROM generate_series(1, 20000) AS p
 WHERE p % 25 = 0;
 
 -- ---------------------------------------------------------------------
--- Consultas (~270 mil)
+-- Consultas (~247 mil)
 -- Cada médico tem 10 horários de 30 min por dia de expediente. Um horário
 -- é ocupado com 90% de chance, e nunca em dia de bloqueio do médico.
 -- O paciente do horário é calculado de forma que o mesmo paciente nunca
@@ -297,6 +299,14 @@ SELECT b.m, b.dia, b.idx, b.s, b.inicio,
        ((b.m * 7919 + b.idx * 104729 + b.s * 13) % 20000) + 1 AS id_paciente,
        pg_temp.rnd('status-' || b.m || '-' || b.idx || '-' || b.s) AS r
 FROM base b
+JOIN escala_expediente ee
+    ON ee.id_medico = 9 + b.m
+   AND ee.id_consultorio = ((b.m - 1) % 20) + 1
+   AND ee.dia_semana = extract(isodow FROM b.dia)
+   AND b.dia >= ee.vigencia_inicio
+   AND (ee.vigencia_fim IS NULL OR b.dia <= ee.vigencia_fim)
+   AND b.inicio::time >= ee.hora_inicio
+   AND (b.inicio + INTERVAL '30 minutes')::time <= ee.hora_fim
 WHERE NOT EXISTS (
     SELECT 1 FROM bloqueio_medico bm
     WHERE bm.id_medico = 9 + b.m

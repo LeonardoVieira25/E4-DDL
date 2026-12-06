@@ -20,8 +20,11 @@ CREATE TEMP TABLE resultado_teste (
 );
 
 -- Teste negativo: o comando deve falhar com o SQLSTATE e a restrição dados.
+-- Para duas FKs ON DELETE RESTRICT, 23001 também é aceito quando o servidor
+-- distingue a violação de RESTRICT da violação genérica de FK (23503).
 CREATE PROCEDURE pg_temp.espera_erro(p_teste TEXT, p_comando TEXT,
-                                     p_sqlstate TEXT, p_restricao TEXT)
+                                     p_sqlstate TEXT, p_restricao TEXT,
+                                     p_sqlstate_alternativo TEXT DEFAULT NULL)
 LANGUAGE plpgsql AS $$
 DECLARE
     v_estado TEXT; v_msg TEXT; v_restr TEXT;
@@ -37,7 +40,8 @@ BEGIN
     IF v_estado = 'ZZ001' THEN
         INSERT INTO resultado_teste VALUES (p_teste, 'FALHOU', 'o comando foi aceito, mas deveria ser rejeitado');
         RAISE NOTICE '% FALHOU: o comando foi aceito, mas deveria ser rejeitado', p_teste;
-    ELSIF v_estado = p_sqlstate AND (p_restricao IS NULL OR v_restr = p_restricao) THEN
+    ELSIF (v_estado = p_sqlstate OR v_estado = p_sqlstate_alternativo)
+          AND (p_restricao IS NULL OR v_restr = p_restricao) THEN
         INSERT INTO resultado_teste VALUES (p_teste, 'OK', v_msg);
         RAISE NOTICE '% OK [%] %', p_teste, v_estado, v_msg;
     ELSE
@@ -199,11 +203,11 @@ CALL pg_temp.espera_erro('T10',
 
 -- T11 | Regra: RF10 (prontuário preservado) - ação ON DELETE RESTRICT
 -- Ação: excluir um paciente que tem consultas (paciente 3, sem carteirinha).
--- Esperado: ERRO 23503 em fk_consulta_paciente (o histórico impede a exclusão).
+-- Esperado: ERRO 23503 ou 23001 em fk_consulta_paciente (o histórico impede a exclusão).
 -- Mensagem do SGBD: ERROR:  update or delete on table "paciente" violates foreign key constraint "fk_consulta_paciente" on table "consulta"
 CALL pg_temp.espera_erro('T11',
     $$DELETE FROM paciente WHERE id_paciente = 3$$,
-    '23503', 'fk_consulta_paciente');
+    '23503', 'fk_consulta_paciente', '23001');
 
 -- T53 | Regra: RF02 (endereço do paciente) / normalização cep -> cidade, uf (seção 6.4)
 -- Ação: cadastrar paciente com um CEP que não está na tabela cep.
@@ -620,11 +624,11 @@ CALL pg_temp.verifica('T47',
 
 -- T48 | Regra: RF10 (prontuário preservado) - ação ON DELETE RESTRICT
 -- Ação: excluir um atendimento que tem receita.
--- Esperado: ERRO 23503 em fk_receita_atendimento.
+-- Esperado: ERRO 23503 ou 23001 em fk_receita_atendimento.
 -- Mensagem do SGBD: ERROR:  update or delete on table "atendimento" violates foreign key constraint "fk_receita_atendimento" on table "receita"
 CALL pg_temp.espera_erro('T48',
     $$DELETE FROM atendimento WHERE id_atendimento = (SELECT id_atendimento FROM receita WHERE id_receita = 1)$$,
-    '23503', 'fk_receita_atendimento');
+    '23503', 'fk_receita_atendimento', '23001');
 
 -- =====================================================================
 -- RF10 / RN10 - Exames e resultados

@@ -162,24 +162,26 @@ ORDER BY u.nome;
 
 
 -- ---------------------------------------------------------------------
--- Médicos com elevado volume de consultas realizadas
--- Pergunta: Quais médicos possuem mais de 5 consultas com status 'REALIZADA',
---           exibindo o nome do médico, CRM, UF e o total de consultas atendidas?
--- Requisito atendido: Agrupamento com GROUP BY e filtro HAVING sobre valor agregado
+-- Médicos habilitados por especialidade
+-- Pergunta: Quais são todas as especialidades cadastradas e a quantidade
+--           de médicos habilitados em cada uma, incluindo especialidades
+--           que eventualmente não possuam médicos vinculados?
+-- Requisito atendido: Junção externa RIGHT OUTER JOIN e agrupamento
 -- ---------------------------------------------------------------------
-SELECT u.nome AS medico,
-       m.crm,
-       m.uf_crm,
-       COUNT(c.id_consulta) AS total_consultas_realizadas
-FROM usuario u,
-     medico m,
-     consulta c
-WHERE u.id_usuario = m.id_usuario
-  AND m.id_usuario = c.id_medico
-  AND c.status = 'REALIZADA'
-GROUP BY u.nome, m.crm, m.uf_crm
-HAVING COUNT(c.id_consulta) > 5
-ORDER BY total_consultas_realizadas DESC, u.nome;
+
+SELECT
+    e.id_especialidade,
+    e.nome AS especialidade,
+    COUNT(me.id_medico) AS total_medicos
+FROM medico_especialidade me
+RIGHT OUTER JOIN especialidade e
+    ON e.id_especialidade = me.id_especialidade
+GROUP BY
+    e.id_especialidade,
+    e.nome
+ORDER BY
+    total_medicos DESC,
+    e.nome;
 
 
 -- PESSOA 4
