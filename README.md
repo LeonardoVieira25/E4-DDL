@@ -2,7 +2,7 @@
 
 Banco de dados de uma clínica médica em PostgreSQL 15: esquema (E4), carga de
 dados fictícios, testes das regras de negócio e o SQL de trabalho para E5/E6 (12 consultas,
-2 visões e o primeiro gatilho).
+2 visões, 2 regras com gatilhos e experimentos de índices).
 
 ## Estrutura
 
@@ -18,8 +18,11 @@ dados fictícios, testes das regras de negócio e o SQL de trabalho para E5/E6 (
 │   ├── sql/
 │   │   ├── 04_consultas.sql    # 12 consultas da E5
 │   │   ├── 05_visoes.sql       # 2 visões da E5
-│   │   ├── 06_triggers.sql     # gatilho RN05
-│   │   └── 06_testes_triggers.sql # casos positivo e negativo da RN05
+│   │   ├── 06_triggers.sql     # regras RN05 e RN09
+│   │   ├── 06_testes_triggers.sql # testes positivos e negativos
+│   │   ├── 07_indices.sql      # dois índices da E6
+│   │   ├── experimentos.sql   # consultas e EXPLAIN reproduzíveis
+│   │   └── experimentos.md    # medições e análise dos planos
 │   └── grupo11_E5.zip          # pacote original da E5 (histórico)
 └── docs/
     ├── divisao/                # imagens da divisão do trabalho
@@ -59,15 +62,18 @@ determinística e usa 20/11/2026 como data de referência.
 O esquema recria as tabelas. Use um banco local de teste, não uma base com dados
 que precisem ser preservados.
 
-Para instalar e verificar o primeiro gatilho da E6 depois da carga:
+Para instalar e verificar as duas regras com gatilhos depois da carga:
 
 ```bash
 docker compose exec -T database-pg psql -v ON_ERROR_STOP=1 -U e4-ddl -d e4-ddl -f - < entrega/sql/06_triggers.sql
 docker compose exec -T database-pg psql -v ON_ERROR_STOP=1 -U e4-ddl -d e4-ddl -f - < entrega/sql/06_testes_triggers.sql
 ```
 
-O teste aceita 15 consultas ativas no dia, verifica que a 16ª é bloqueada pela
-RN05 e desfaz as inserções de teste com `ROLLBACK`.
+Os testes verificam que a RN05 aceita 15 consultas ativas e barra a 16ª.
+A RN09 aceita o vínculo válido e rejeita carteirinhas de outro titular,
+fora da validade e alterações posteriores que invalidariam o vínculo. As
+inserções de teste são desfeitas com `ROLLBACK`. Para reproduzir a comparação
+dos índices, veja [Experimentos da E6](entrega/sql/experimentos.md).
 
 ## Entrega E5
 
